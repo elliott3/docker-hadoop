@@ -1,46 +1,44 @@
 FROM wxwmatt/hadoop-base:2.1.1-hadoop3.3.1-java8
 
-RUN apt-get update
-RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      build-essential \
-      iputils-ping \
-      wget
+# --- Fix Debian buster repositories (buster is archived -> 404) ---
+RUN sed -i 's|http://deb.debian.org/debian|http://archive.debian.org/debian|g' /etc/apt/sources.list && \
+    sed -i 's|http://security.debian.org/debian-security|http://archive.debian.org/debian-security|g' /etc/apt/sources.list && \
+    sed -i '/buster-updates/d' /etc/apt/sources.list && \
+    printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99no-check-valid-until
 
-RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      python3.7-dev \
-      python3.7 \
-      python3-pip
+# --- OS packages (include curl for HEALTHCHECK) ---
+# Ensure pip tooling exists (Debian packaging is more reliable here)
+RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      python3 \
+      python3-pip \
+      python3-setuptools \
+      python3-wheel && \
+    ln -sf /usr/bin/python3 /usr/bin/python && \
+    rm -rf /var/lib/apt/lists/*
 
-RUN update-alternatives --install /usr/bin/python python /usr/bin/python3 1
+# Upgrade pip itself (helps with modern packages)
+RUN python3 -m pip install --no-cache-dir --upgrade pip
 
-RUN pip3 install wheel
-RUN pip3 install setuptools
-RUN pip3 install py4j
-RUN pip3 install pyspark
-RUN pip3 install numpy
-RUN pip3 install pandas
+# Install core build helpers first
+RUN python3 -m pip install --no-cache-dir setuptools wheel
 
-RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      gcc \
-      git-core \
-      libffi-dev
+# Then install the rest (order matters)
+RUN python3 -m pip install --no-cache-dir py4j numpy pandas matplotlib notebook
 
-RUN pip3 install notebook
+# Finally pyspark (big, slower)
+RUN python3 -m pip install --no-cache-dir pyspark==3.4.4
 
-RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      libjpeg-dev \
-      libpcre3 \
-      libpcre3-dev \
-      autoconf \
-      libtool \
-      pkg-config\
-      zlib1g-dev \
-      libssl-dev \
-      libexpat1-dev \
-      libxslt1.1\
-      gnuplot
-
-RUN pip3 install matplotlib
+# --- Python packages ---
+RUN pip3 install --no-cache-dir \
+      wheel \
+      setuptools \
+      py4j \
+      pyspark \
+      numpy \
+      pandas \
+      notebook \
+      matplotlib
 
 HEALTHCHECK CMD curl -f http://localhost:9870/ || exit 1
 
