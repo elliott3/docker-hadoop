@@ -1,102 +1,176 @@
-# Assignment 1 – Hadoop Streaming (Part 1) — Minimal
+## Project Reproducibility
+
+- All runtime screenshots and execution outputs are stored in:  
+  `docker-hadoop/screenshots`
+
+- All commands used to run the MapReduce jobs are documented in:  
+  `docker-hadoop/README.md`
+
+- All source code files for this project are located in:  
+  `docker-hadoop/jobs`
+
+## Assignment 1 — Hadoop Streaming (Parts 1–3)
+
+This README merges **Part 1**, **Part 2**, and **Part 3** instructions.
+Each part is **independent**, can be run in **any order**, and is **safe to rerun** (scripts remove previous HDFS outputs).
 
 ---
 
-## 1) Start Hadoop cluster (on host machine)
+### Common Setup
 
-From the project root directory:
+#### Start Hadoop cluster (host machine)
 
 ```bash
 docker compose up -d
 ```
 
-Wait until all containers are **Up**
-(namenode, resourcemanager, nodemanager, datanode).
-
----
-
-## 2) Enter the NameNode container
+#### Enter the NameNode container
 
 ```bash
 docker compose exec namenode bash
 ```
 
-After this step, **all following commands are executed inside the container**
-(prompt looks like `root@<container_id>:~#`).
+From this point on, commands run **inside the container**.
 
 ---
 
-## 3) Go to Part 1 directory (inside container)
+# Hadoop Streaming (Part 1) — Line Counting
 
-The project directory `./jobs/part1` is mounted into the container as `/part1`.
-
+### 1) Start Hadoop cluster (host machine)
 ```bash
-cd /part1
-ls -la
+docker compose up -d
 ```
 
-You should see:
-
-```
-shakespeare.txt
-mapper.py
-reducer.py
+### 2) Enter NameNode container
+```bash
+docker compose exec namenode bash
 ```
 
----
+### 3) Go to Part 1 folder
+```bash
+cd /jobs/part1
+```
 
-## 4) Put input file into HDFS
-
+### 4) Upload input to HDFS
 ```bash
 hadoop fs -mkdir -p /user/root/input
+```
+```bash
 hadoop fs -put -f shakespeare.txt /user/root/input/
-hadoop fs -ls /user/root/input
 ```
 
----
-
-## 5) Remove existing output (if any)
-
+### 5) Remove old output
 ```bash
 hadoop fs -rm -r -f /user/root/lines_out
 ```
 
----
-
-## 6) Run Hadoop Streaming job
-
+### 6) Run job (script version)
 ```bash
-/opt/hadoop-3.3.1/bin/hadoop jar \
-  /opt/hadoop-3.3.1/share/hadoop/tools/lib/hadoop-streaming-3.3.1.jar \
-  -files mapper.py,reducer.py \
-  -mapper "python3 mapper.py" \
-  -reducer "python3 reducer.py" \
-  -input /user/root/input/shakespeare.txt \
-  -output /user/root/lines_out
+chmod +x run_part1_line_counting.sh
 ```
-
----
-
-## 7) Check result
-
 ```bash
-hadoop fs -ls /user/root/lines_out
-hadoop fs -cat /user/root/lines_out/part-00000
+./run_part1_line_counting.sh
 ```
 
-### Expected output
-
+### 7) Check result
+```bash
+hadoop fs -cat /user/root/outputs/part1/part-00000
 ```
-lines	58483
-```
 
-`_SUCCESS` is a zero-byte marker file indicating the job completed successfully.
+Notes:
+- Safe to rerun
+- Output folder auto cleaned
+- Independent from other parts
 
 ---
 
-## Runtime Environment Notes
+# Hadoop Streaming (Part 2) — KMeans
 
-- Python is installed on **NodeManager**
-- Hadoop version: **3.3.1**
-- Streaming JAR is included in the Docker image
-- No additional setup is required
+### 1) Enter container
+```bash
+docker compose exec namenode bash
+```
+
+### 2) Go to Part 2 folder
+```bash
+cd /jobs/part2
+```
+
+### 3) Upload dataset to HDFS
+```bash
+hadoop fs -mkdir -p /user/root/input
+```
+```bash
+hadoop fs -put -f data_points.txt /user/root/input/
+```
+
+### 4) Remove previous output
+```bash
+hadoop fs -rm -r -f /user/root/kmeans_out
+```
+
+### 5) Run k-means
+```bash
+chmod +x run_kmeans.sh
+```
+```bash
+./run_kmeans.sh 5 80 0.01
+```
+or
+```bash
+./run_kmeans.sh 9 80 0.01
+```
+
+### 6) Output
+Shows iterations, runtime and final centroids
+
+Notes:
+- Can run anytime
+- Safe to rerun
+- Independent from Part1 & Part3
+
+---
+
+# Hadoop Streaming (Part 3) — Canopy + KMeans
+
+### 1) Enter container
+```bash
+docker compose exec namenode bash
+```
+
+### 2) Go to Part 3 folder
+```bash
+cd /jobs/part3
+```
+
+### 3) Upload dataset to HDFS
+```bash
+hadoop fs -mkdir -p /user/root/input
+```
+```bash
+hadoop fs -put -f data_points.txt /user/root/input/
+```
+
+### 4) Remove previous output
+```bash
+hadoop fs -rm -r -f /user/root/part3_out >/dev/null 2>&1 || true
+```
+
+### 5) Run canopy + kmeans
+```bash
+chmod +x run_part3_canopy.sh
+```
+```bash
+./run_part3_canopy.sh 9 80 0.01 10 5
+```
+
+Parameters:
+k          = number of clusters
+max_iters  = maximum k-means iterations
+epsilon    = convergence threshold
+T1 / T2    = canopy radius (T1 > T2)
+
+Notes:
+- Fully independent from Part 1 and Part 2
+- Safe to run multiple times
+- Demonstrates canopy optimization before k-means

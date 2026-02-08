@@ -12,7 +12,7 @@ services:
       - 9870:9870
       - 9000:9000
     volumes:
-      - ./jobs/part1:/part1
+      - ./jobs:/jobs
       - hadoop_namenode:/hadoop/dfs/name
     environment:
       - CLUSTER_NAME=test
